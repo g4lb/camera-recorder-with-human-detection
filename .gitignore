@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+.venv/
+yolo/*
+!yolo/.gitkeep
+records/*
+!records/.gitkeep
+output/*
+!output/.gitkeep

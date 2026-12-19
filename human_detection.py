@@ -1,7 +1,8 @@
 import cv2
 import os
-import datetime
+import shutil
 import subprocess
+import sys
 import numpy as np
 
 
@@ -9,8 +10,7 @@ class HumanDetection:
     def __init__(self, video_file):
         self.video_file = video_file
         self.net = cv2.dnn.readNetFromDarknet('yolo/yolov3.cfg', 'yolo/yolov3.weights')
-        self.layers = self.net.getLayerNames()
-        self.output_layers = [self.layers[i[0] - 1] for i in self.net.getUnconnectedOutLayers()]
+        self.output_layers = self.net.getUnconnectedOutLayersNames()
         self.conf_threshold = 0.5
         self.nms_threshold = 0.4
 
@@ -19,6 +19,7 @@ class HumanDetection:
 
         human_detected = False
         start_frame = None
+        frame_number = 0  # The first frame is 1
         output_files = []
 
         while True:
@@ -27,6 +28,7 @@ class HumanDetection:
             if not ret:
                 break
 
+            frame_number += 1
             height, width, _ = frame.shape
 
             blob = cv2.dnn.blobFromImage(frame, 0.00392, (416, 416), (0, 0, 0), True, crop=False)
@@ -59,58 +61,61 @@ class HumanDetection:
             if len(indexes) > 0:
                 if not human_detected:
                     human_detected = True
-                    start_frame = cap.get(cv2.CAP_PROP_POS_FRAMES)
+                    start_frame = frame_number
             else:
                 if human_detected:
                     human_detected = False
-                    end_frame = cap.get(cv2.CAP_PROP_POS_FRAMES) - 1
+                    self.save_segment(start_frame, frame_number - 1, output_files)
 
-                    if start_frame != end_frame:
-                        print(f"Human detected from frame {start_frame} to {end_frame}")
-                        output_file = self.write_output_video(start_frame, end_frame)
-                        if output_file is not None:
-                            output_files.append(output_file)
-                    else:
-                        if cap.get(cv2.CAP_PROP_POS_FRAMES) == cap.get(cv2.CAP_PROP_FRAME_COUNT):
-                            # Handle case where human disappears at the end of the video
-                            end_frame = cap.get(cv2.CAP_PROP_FRAME_COUNT) - 1
-                            print(f"Human detected from frame {start_frame} to {end_frame}")
-                            output_file = self.write_output_video(start_frame, end_frame)
-                            if output_file is not None:
-                                output_files.append(output_file)
-                        else:
-                            print("No human detected in the specified frames. Skipping output video.")
+        # The person is still in view when the video ends
+        if human_detected:
+            self.save_segment(start_frame, frame_number, output_files)
 
         cap.release()
 
         return output_files
 
+    def save_segment(self, start_frame, end_frame, output_files):
+        if start_frame == end_frame:
+            print(f"Human detected only in frame {start_frame}. Skipping output video.")
+            return
+
+        print(f"Human detected from frame {start_frame} to {end_frame}")
+        output_file = self.write_output_video(start_frame, end_frame)
+        if output_file is not None:
+            output_files.append(output_file)
+
     def write_output_video(self, start_frame, end_frame):
         output_dir = 'output'
-        if not os.path.exists(output_dir):
-            os.makedirs(output_dir)
+        os.makedirs(output_dir, exist_ok=True)
 
+        # The start frame makes the name unique for each clip of a video
         video_name = os.path.splitext(os.path.basename(self.video_file))[0]
-        timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        output_file = os.path.join(output_dir, f"{video_name}_{timestamp}_human.mp4")
+        output_file = os.path.join(output_dir, f"{video_name}_{start_frame}_human.mp4")
 
-        if start_frame <= end_frame:
-            cap = cv2.VideoCapture(self.video_file)
-            fps = cap.get(cv2.CAP_PROP_FPS)
-            cap.release()
+        cap = cv2.VideoCapture(self.video_file)
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        cap.release()
 
-            start_time = datetime.timedelta(seconds=int(start_frame / fps))
-            duration = datetime.timedelta(seconds=int((end_frame - start_frame + 1) / fps))
+        start_time = (start_frame - 1) / fps
+        duration = (end_frame - start_frame + 1) / fps
 
-            ffmpeg_command = f'ffmpeg -y -ss {start_time} -i "{self.video_file}" -t {duration} -c copy "{output_file}"'
-            subprocess.run(ffmpeg_command, shell=True)
+        result = subprocess.run([
+            'ffmpeg', '-y', '-loglevel', 'error',
+            '-ss', f'{start_time:.3f}', '-i', self.video_file,
+            '-t', f'{duration:.3f}', '-c', 'copy', output_file,
+        ])
+        if result.returncode != 0:
+            print(f"ffmpeg could not write {output_file}", file=sys.stderr)
+            return None
 
-            return output_file
-
-        return None
+        return output_file
 
 
 def process_videos():
+    if shutil.which('ffmpeg') is None:
+        sys.exit("ffmpeg was not found. Install it and make sure it is on your PATH.")
+
     # Create the output folder if it doesn't exist
     if not os.path.exists('output'):
         os.makedirs('output')
@@ -136,5 +141,5 @@ def process_videos():
                 print(output_file)
 
 
-# Run the process_videos function
-process_videos()
+if __name__ == '__main__':
+    process_videos()

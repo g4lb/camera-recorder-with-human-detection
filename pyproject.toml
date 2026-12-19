@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "person-clips"
+description = "Give it a video, get only the clips with people. Runs locally."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "g4lb" }]
+keywords = ["video", "person-detection", "security-camera", "cctv", "yolox", "opencv"]
+dependencies = ["opencv-python>=4.8", "numpy", "imageio-ffmpeg"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Repository = "https://github.com/g4lb/camera-recorder-with-human-detection"
+
+[project.scripts]
+person-clips = "person_clips:main"
+
+[tool.setuptools]
+py-modules = ["person_clips"]
+
+[tool.setuptools.dynamic]
+version = { attr = "person_clips.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

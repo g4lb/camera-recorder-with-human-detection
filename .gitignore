@@ -1,9 +1,9 @@
 __pycache__/
 .pytest_cache/
 .venv/
-yolo/*
-!yolo/.gitkeep
+build/
+dist/
+*.egg-info/
+clips/
 records/*
 !records/.gitkeep
-output/*
-!output/.gitkeep

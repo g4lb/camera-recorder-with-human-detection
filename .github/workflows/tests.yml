@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libgl1
-      - run: pip install -r requirements.txt pytest
+      - run: sudo apt-get update && sudo apt-get install -y libgl1
+      - run: pip install .[test]
       - run: python -m pytest -v
+        env:
+          PERSON_CLIPS_NETWORK: "1"
